@@ -27,12 +27,6 @@ MERCHANT_SETTINGS = {
         "PASSWORD" : '',
         },
 
-    # GOOGLE CHECKOUT SETTINGS
-    "google_checkout": {
-        "MERCHANT_ID" : '' ,
-        "MERCHANT_KEY" : ''
-        },
-
     # WORLDPAY settings
     "world_pay": {
         "HOSTED_URL_TEST" : "https://select-test.wp3.rbsworldpay.com/wcc/purchase",
@@ -134,3 +128,6 @@ DATABASES = {
         'PORT': '',                      # Set to empty string for default. Not used with sqlite3.
     }
 }
+
+URL_PREFIX = ''
+

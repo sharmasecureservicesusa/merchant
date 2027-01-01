@@ -24,18 +24,19 @@ Following gateways are supported:
 * WePay
 * Beanstream
 * Chargebee
+* Global Iris
 
 Off-Site Processing
 --------------------
 
 * Paypal
 * RBS WorldPay
-* Google Checkout
 * Amazon FPS
 * Braintree Payments (Transparent Redirect)
 * Stripe.js
 * eWAY
 * Authorize.net Direct Post Method
+* Global Iris RealMPI
 
 Other
 -----

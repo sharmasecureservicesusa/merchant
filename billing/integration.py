@@ -37,7 +37,7 @@ class Integration(object):
         self.fields[key] = value
 
     def add_fields(self, params):
-        for (key, val) in params.iteritems():
+        for (key, val) in params.items():
             self.add_field(key, val)
 
     @property
@@ -66,6 +66,7 @@ def get_integration(integration, *args, **kwargs):
         for app in settings.INSTALLED_APPS:
             try:
                 integration_module = import_module(".integrations.%s" % integration_filename, package=app)
+                break
             except ImportError:
                 pass
         if not integration_module:

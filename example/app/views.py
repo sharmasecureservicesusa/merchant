@@ -1,4 +1,8 @@
+import mock
 import datetime
+import decimal
+
+from bitcoinrpc.data import TransactionInfo
 
 from django.core.urlresolvers import reverse
 from django.shortcuts import render_to_response
@@ -9,7 +13,7 @@ from billing import CreditCard, get_gateway, get_integration
 from billing.gateway import CardNotSupported
 
 from app.forms import CreditCardForm
-from app.urls import (authorize_net_obj, google_checkout_obj, world_pay_obj, pay_pal_obj,
+from app.urls import (authorize_net_obj, world_pay_obj, pay_pal_obj,
                       amazon_fps_obj, fps_recur_obj, braintree_obj,
                       stripe_obj, ogone_obj)
 from app.utils import randomword
@@ -19,6 +23,10 @@ from billing.utils.paylane import PaylanePaymentCustomer, \
     PaylanePaymentCustomerAddress
 
 from app.conf import GATEWAY_INITIAL, INTEGRATION_INITIAL
+
+BTC_TEST_AMOUNT = decimal.Decimal('0.01')
+BTC_TEST_ADDRESS = 'n2RL9NRRGvKNqovb14qacSfbz6zQBkzDbU'
+BTC_TEST_SUCCESSFUL_TXNS = [TransactionInfo(address=BTC_TEST_ADDRESS, amount=BTC_TEST_AMOUNT)]
 
 def render(request, template, template_vars={}):
     return render_to_response(template, template_vars, RequestContext(request))
@@ -257,11 +265,22 @@ def chargebee(request):
                                              'title': 'Chargebee'})
 
 def offsite_authorize_net(request):
-    params = {'x_amount': 1,
-              'x_fp_sequence': datetime.datetime.now().strftime('%Y%m%d%H%M%S'),
-              'x_fp_timestamp': datetime.datetime.now().strftime('%s'),
-              'x_recurring_bill': 'F',
-              }
+    params = {
+        'x_amount': 1,
+        'x_fp_sequence': datetime.datetime.now().strftime('%Y%m%d%H%M%S'),
+        'x_fp_timestamp': datetime.datetime.now().strftime('%s'),
+        'x_recurring_bill': 'F',
+        'x_card_num': '4007000000027',
+        'x_exp_date': '01/20',
+        'x_card_code': '100',
+        'x_first_name': 'John',
+        'x_last_name': 'Doe',
+        'x_address': '100, Spooner Street, Springfield',
+        'x_city': 'San Francisco',
+        'x_state': 'California',
+        'x_zip': '90210',
+        'x_country': 'United States'
+    }
     authorize_net_obj.add_fields(params)
     template_vars = {"obj": authorize_net_obj, 'title': authorize_net_obj.display_name}
     return render(request, 'app/offsite_authorize_net.html', template_vars)
@@ -287,35 +306,6 @@ def offsite_paypal(request):
     template_vars = {"obj": pay_pal_obj, 'title': 'PayPal Offsite'}
     return render(request, 'app/offsite_paypal.html', template_vars)
 
-def offsite_google_checkout(request):
-    return_url = request.build_absolute_uri(reverse('app_offsite_google_checkout_done'))
-    fields = {
-            'items': [{
-                'amount': 1,
-                'name': 'name of the item',
-                'description': 'Item description',
-                'id': '999AXZ',
-                'currency': 'USD',
-                'quantity': 1,
-                "subscription": {
-                "type": "merchant",                     # valid choices is ["merchant", "google"]
-                "period": "YEARLY",                     # valid choices is ["DAILY", "WEEKLY", "SEMI_MONTHLY", "MONTHLY", "EVERY_TWO_MONTHS"," QUARTERLY", "YEARLY"]
-                "payments": [{
-                        "maximum-charge": 9.99,         # Item amount must be "0.00"
-                        "currency": "USD"
-                }]
-            },
-            "digital-content": {
-                "display-disposition": "OPTIMISTIC",    # valid choices is ['OPTIMISTIC', 'PESSIMISTIC']
-                "description": "Congratulations! Your subscription is being set up. Continue: {return_url}".format(return_url=return_url)
-            },
-        }],
-        'return_url': return_url
-    }
-    google_checkout_obj.add_fields(fields)
-    template_vars = {'title': 'Google Checkout', "gc_obj": google_checkout_obj}
-
-    return render(request, 'app/google_checkout.html', template_vars)
 
 def offsite_world_pay(request):
     fields = {"instId": settings.MERCHANT_SETTINGS["world_pay"]["INSTALLATION_ID_TEST"],
@@ -326,6 +316,7 @@ def offsite_world_pay(request):
     world_pay_obj.add_fields(fields)
     template_vars = {'title': 'WorldPay', "wp_obj": world_pay_obj}
     return render(request, 'app/world_pay.html', template_vars)
+
 
 def offsite_amazon_fps(request):
     url_scheme = "http"
@@ -401,33 +392,42 @@ def offsite_eway_done(request):
 
 
 def bitcoin(request):
-    amount = 0.01
-    bitcoin_obj = get_gateway("bitcoin")
-    address = request.session.get("bitcoin_address", None)
-    if not address:
-        address = bitcoin_obj.get_new_address()
-        request.session["bitcoin_address"] = address
-    return render(request, "app/bitcoin.html", {
-        "title": "Bitcoin",
-        "amount": amount,
-        "address": address
-    })
+    with mock.patch('bitcoinrpc.connection.BitcoinConnection') as MockBitcoinConnection:
+        connection = MockBitcoinConnection()
+        connection.getnewaddress.return_value = BTC_TEST_ADDRESS
+        connection.listtransactions.return_value = BTC_TEST_SUCCESSFUL_TXNS
+        amount = 0.01
+        bitcoin_obj = get_gateway("bitcoin")
+        address = request.session.get("bitcoin_address", None)
+        if not address:
+            address = bitcoin_obj.get_new_address()
+            request.session["bitcoin_address"] = address
+        return render(request, "app/bitcoin.html", {
+            "title": "Bitcoin",
+            "amount": amount,
+            "address": address,
+            "settings": settings
+        })
 
 def bitcoin_done(request):
-    amount = 0.01
-    bitcoin_obj = get_gateway("bitcoin")
-    address = request.session.get("bitcoin_address", None)
-    if not address:
-        return HttpResponseRedirect(reverse("app_bitcoin"))
-    result = bitcoin_obj.purchase(amount, address)
-    if result['status'] == 'SUCCESS':
-        del request.session["bitcoin_address"]
-    return render(request, "app/bitcoin_done.html", {
-        "title": "Bitcoin",
-        "amount": amount,
-        "address": address,
-        "result": result
-    })
+    with mock.patch('bitcoinrpc.connection.BitcoinConnection') as MockBitcoinConnection:
+        connection = MockBitcoinConnection()
+        connection.getnewaddress.return_value = BTC_TEST_ADDRESS
+        connection.listtransactions.return_value = BTC_TEST_SUCCESSFUL_TXNS
+        amount = 0.01
+        bitcoin_obj = get_gateway("bitcoin")
+        address = request.session.get("bitcoin_address", None)
+        if not address:
+            return HttpResponseRedirect(reverse("app_bitcoin"))
+        result = bitcoin_obj.purchase(amount, address)
+        if result['status'] == 'SUCCESS':
+            del request.session["bitcoin_address"]
+        return render(request, "app/bitcoin_done.html", {
+            "title": "Bitcoin",
+            "amount": amount,
+            "address": address,
+            "result": result
+        })
 
 
 def offsite_ogone(request):

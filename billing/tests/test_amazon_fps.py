@@ -1,13 +1,18 @@
 from xml.dom import minidom
-from urllib2 import urlparse
+try:
+    from urlparse import urlparse, parse_qsl
+except ImportError:
+    from urllib.parse import urlparse, parse_qsl
 
+from django.conf import settings
 from django.test import TestCase
 from django.template import Template, Context
-from django.conf import settings
+from django.utils.unittest import skipIf
 
 from billing import get_integration
 
 
+@skipIf(not settings.MERCHANT_SETTINGS.get("amazon_fps", None), "gateway not configured")
 class AmazonFPSTestCase(TestCase):
     urls = "billing.tests.test_urls"
 
@@ -28,8 +33,8 @@ class AmazonFPSTestCase(TestCase):
         # get the integration link url
         dom = minidom.parseString(html)
         url = dom.getElementsByTagName('a')[0].attributes['href'].value
-        parsed = urlparse.urlparse(url)
-        query_dict = dict(urlparse.parse_qsl(parsed.query))
+        parsed = urlparse(url)
+        query_dict = dict(parse_qsl(parsed.query))
 
         self.assertEquals(parsed.scheme, 'https')
         self.assertEquals(parsed.netloc, 'authorize.payments-sandbox.amazon.com')
